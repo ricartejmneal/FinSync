@@ -1,0 +1,12 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "java",
+      "name": "Run FinSync",
+      "request": "launch",
+      "mainClass": "FinSync.FinSyncApp",
+      "cwd": "${workspaceFolder}"
+    }
+  ]
+}
