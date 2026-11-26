@@ -6,7 +6,8 @@
       "name": "Run FinSync",
       "request": "launch",
       "mainClass": "FinSync.FinSyncApp",
-      "cwd": "${workspaceFolder}"
+      "cwd": "${workspaceFolder}",
+      "preLaunchTask": "Build FinSync"
     }
   ]
 }

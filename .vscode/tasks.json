@@ -2,10 +2,16 @@
 	"version": "2.0.0",
 	"tasks": [
 		{
+			"label": "Build FinSync",
+			"type": "shell",
+			"command": "mvn compile",
+			"problemMatcher": "$maven",
+			"group": "build"
+		},
+		{
 			"label": "Run FinSync",
 			"type": "shell",
-			"command": "& 'C:\\Users\\ricar\\.vscode\\extensions\\redhat.java-1.58.0-win32-x64\\jre\\25.0.4.1-win32-x86_64\\bin\\java.exe' '-cp' 'C:\\FinSync\\FinSync\\bin' 'FinSync.FinSyncApp'",
-			"isBackground": true,
+			"command": "mvn compile exec:java",
 			"problemMatcher": [],
 			"group": "build"
 		}

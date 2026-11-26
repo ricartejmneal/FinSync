@@ -21,22 +21,22 @@ final class FinSyncUI {
     // =====================================================================
     //  THEME
     // =====================================================================
-    static final Color BG = new Color(0xF4F6FA);
-    static final Color SIDEBAR = new Color(0x1B2540);
-    static final Color SIDEBAR_HOVER = new Color(0x2A3558);
-    static final Color ACCENT = new Color(0x3B82F6);
+    static final Color BG = new Color(0xF3F6F8);
+    static final Color SIDEBAR = new Color(0x123247);
+    static final Color SIDEBAR_HOVER = new Color(0x1E4961);
+    static final Color ACCENT = new Color(0x087F83);
     static final Color CARD = Color.WHITE;
     static final Color TEXT = new Color(0x1F2937);
-    static final Color MUTED = new Color(0x6B7280);
-    static final Color LINE = new Color(0xE5E7EB);
-    static final Color GOOD = new Color(0x059669);
+    static final Color MUTED = new Color(0x718096);
+    static final Color LINE = new Color(0xDFE6E8);
+    static final Color GOOD = new Color(0x087F83);
     static final Color BAD = new Color(0xDC2626);
     static final Color WARN = new Color(0xD97706);
     static final Color HEADER_BG = new Color(0xF9FAFB);
     static final Color STRIPE = new Color(0xFAFBFD);
 
     static Font f(int style, int size) {
-        return new Font("SansSerif", style, size);
+        return new Font("Segoe UI", style, size);
     }
 
     static String fmt(BigDecimal v) {
@@ -83,6 +83,7 @@ final class FinSyncUI {
     // =====================================================================
     static class RoundedPanel extends JPanel {
         Color stripe;
+        Color fill = CARD;
 
         RoundedPanel(LayoutManager lm) {
             super(lm);
@@ -95,7 +96,7 @@ final class FinSyncUI {
             Graphics2D g2 = (Graphics2D) g.create();
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             Shape r = new RoundRectangle2D.Float(0, 0, getWidth() - 1, getHeight() - 1, 16, 16);
-            g2.setColor(CARD);
+            g2.setColor(fill);
             g2.fill(r);
             if (stripe != null) {
                 Shape old = g2.getClip();
@@ -305,7 +306,163 @@ final class FinSyncUI {
     }
 
     static void warn(Component parent, String msg) {
-        JOptionPane.showMessageDialog(parent, msg, "FinSync", JOptionPane.WARNING_MESSAGE);
+        JDialog dialog = new JDialog(
+                SwingUtilities.getWindowAncestor(parent), "FinSync", Dialog.ModalityType.APPLICATION_MODAL);
+        dialog.setUndecorated(true);
+        dialog.setResizable(false);
+        dialog.setBackground(new Color(0, 0, 0, 0));
+
+        JPanel card = new JPanel(new BorderLayout()) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(CARD);
+                g2.fillRoundRect(0, 0, getWidth(), getHeight(), 18, 18);
+                g2.setColor(new Color(0xB9D7D8));
+                g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 18, 18);
+                g2.dispose();
+            }
+        };
+        card.setOpaque(false);
+        card.setBorder(new EmptyBorder(22, 24, 20, 24));
+
+        JPanel heading = new JPanel(new BorderLayout(12, 0));
+        heading.setOpaque(false);
+        JPanel icon = new JPanel() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(new Color(0xFFF4CC));
+                g2.fillOval(0, 0, getWidth(), getHeight());
+                g2.setColor(new Color(0xB77900));
+                g2.setFont(f(Font.BOLD, 18));
+                FontMetrics fm = g2.getFontMetrics();
+                g2.drawString("!", (getWidth() - fm.stringWidth("!")) / 2,
+                        (getHeight() + fm.getAscent() - fm.getDescent()) / 2);
+                g2.dispose();
+            }
+        };
+        icon.setOpaque(false);
+        icon.setPreferredSize(new Dimension(42, 42));
+        heading.add(icon, BorderLayout.WEST);
+        heading.add(lab("Something needs attention", Font.BOLD, 18, TEXT), BorderLayout.CENTER);
+        card.add(heading, BorderLayout.NORTH);
+
+        JTextArea message = new JTextArea(msg);
+        message.setFont(f(Font.PLAIN, 13));
+        message.setForeground(MUTED);
+        message.setOpaque(false);
+        message.setEditable(false);
+        message.setFocusable(false);
+        message.setLineWrap(true);
+        message.setWrapStyleWord(true);
+        message.setRows(Math.max(2, Math.min(5, (msg.length() + 43) / 44)));
+        message.setColumns(34);
+        message.setBorder(new EmptyBorder(14, 54, 14, 0));
+        card.add(message, BorderLayout.CENTER);
+
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+        actions.setOpaque(false);
+        RoundButton ok = new RoundButton("OK", true);
+        ok.setPreferredSize(new Dimension(88, 36));
+        ok.addActionListener(e -> dialog.dispose());
+        actions.add(ok);
+        card.add(actions, BorderLayout.SOUTH);
+
+        dialog.setContentPane(card);
+        dialog.pack();
+        int height = Math.max(174, dialog.getPreferredSize().height);
+        dialog.setSize(410, height);
+        dialog.setShape(new RoundRectangle2D.Double(0, 0, 410, height, 20, 20));
+        dialog.setLocationRelativeTo(parent);
+        dialog.getRootPane().setDefaultButton(ok);
+        dialog.getRootPane().registerKeyboardAction(
+                e -> dialog.dispose(), KeyStroke.getKeyStroke("ESCAPE"),
+                JComponent.WHEN_IN_FOCUSED_WINDOW);
+        dialog.setVisible(true);
+    }
+
+    static void confirmLogout(Component parent, String userName, Runnable onLogout) {
+        JDialog dialog = new JDialog(SwingUtilities.getWindowAncestor(parent), "Log out", Dialog.ModalityType.APPLICATION_MODAL);
+        dialog.setUndecorated(true);
+        dialog.setResizable(false);
+        dialog.setBackground(new Color(0, 0, 0, 0));
+
+        JPanel card = new JPanel(new BorderLayout()) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(CARD);
+                g2.fillRoundRect(0, 0, getWidth(), getHeight(), 18, 18);
+                g2.setColor(new Color(0xB9D7D8));
+                g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 18, 18);
+                g2.dispose();
+            }
+        };
+        card.setOpaque(false);
+        card.setBorder(new EmptyBorder(24, 28, 22, 28));
+
+        JPanel copy = new JPanel();
+        copy.setOpaque(false);
+        copy.setLayout(new BoxLayout(copy, BoxLayout.Y_AXIS));
+
+        JPanel titleRow = new JPanel(new BorderLayout(12, 0));
+        titleRow.setOpaque(false);
+
+        JPanel icon = new JPanel() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(new Color(0xE7F3F3));
+                g2.fillOval(0, 0, getWidth(), getHeight());
+                g2.setColor(ACCENT);
+                g2.setFont(f(Font.BOLD, 18));
+                FontMetrics fm = g2.getFontMetrics();
+                g2.drawString("?", (getWidth() - fm.stringWidth("?")) / 2,
+                        (getHeight() + fm.getAscent() - fm.getDescent()) / 2);
+                g2.dispose();
+            }
+        };
+        icon.setOpaque(false);
+        icon.setPreferredSize(new Dimension(44, 44));
+
+        JLabel title = lab("Log out?", Font.BOLD, 20, TEXT);
+        title.setBorder(new EmptyBorder(2, 0, 0, 0));
+        titleRow.add(icon, BorderLayout.WEST);
+        titleRow.add(title, BorderLayout.CENTER);
+        copy.add(titleRow);
+        copy.add(Box.createVerticalStrut(14));
+
+        JLabel message = lab("<html>Are you sure you want to log out<br><b>" +
+                        userName + "</b>?</html>", Font.PLAIN, 13, MUTED);
+        message.setBorder(new EmptyBorder(0, 56, 0, 0));
+        copy.add(message);
+        card.add(copy, BorderLayout.CENTER);
+
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+        actions.setOpaque(false);
+        actions.setBorder(new EmptyBorder(22, 0, 0, 0));
+        RoundButton cancel = new RoundButton("Cancel", false);
+        RoundButton confirm = new RoundButton("Log out", true);
+        cancel.addActionListener(e -> dialog.dispose());
+        confirm.addActionListener(e -> {
+            dialog.dispose();
+            onLogout.run();
+        });
+        actions.add(cancel);
+        actions.add(confirm);
+        card.add(actions, BorderLayout.SOUTH);
+
+        dialog.setContentPane(card);
+        dialog.setSize(410, 210);
+        dialog.setShape(new RoundRectangle2D.Double(0, 0, 410, 210, 20, 20));
+        dialog.setLocationRelativeTo(parent);
+        dialog.getRootPane().setDefaultButton(cancel);
+        dialog.setVisible(true);
     }
 
     // =====================================================================
@@ -333,13 +490,13 @@ final class FinSyncUI {
             this.L = L;
             JPanel stats = new JPanel(new GridLayout(1, 4, 16, 0));
             stats.setOpaque(false);
-            String[] names = {"Total Assets", "Total Liabilities", "Owner's Equity", "Net Income"};
-            Color[] cols = {ACCENT, WARN, new Color(0x8B5CF6), GOOD};
+            String[] names = {"Total assets", "Total liabilities", "Owner's equity", "Net Income"};
             for (int i = 0; i < 4; i++) {
                 RoundedPanel c = new RoundedPanel(new BorderLayout(0, 6));
-                c.stripe = cols[i];
+                c.fill = i == 3 ? ACCENT : CARD;
                 vals[i] = lab("0.00", Font.BOLD, 26, TEXT);
-                c.add(lab(names[i], Font.PLAIN, 13, MUTED), BorderLayout.NORTH);
+                vals[i].setForeground(i == 3 ? Color.WHITE : TEXT);
+                c.add(lab(names[i], Font.PLAIN, 13, i == 3 ? new Color(0xD7F1F0) : MUTED), BorderLayout.NORTH);
                 c.add(vals[i], BorderLayout.CENTER);
                 stats.add(c);
             }
@@ -395,17 +552,17 @@ final class FinSyncUI {
         void refresh() {
             BigDecimal a = L.total(Type.ASSET), li = L.total(Type.LIABILITY), e = L.total(Type.EQUITY);
             BigDecimal ni = L.total(Type.REVENUE).subtract(L.total(Type.EXPENSE));
-            vals[0].setText(fmt(a));
-            vals[1].setText(fmt(li));
-            vals[2].setText(fmt(e));
-            vals[3].setText(fmt(ni));
-            vals[3].setForeground(ni.signum() < 0 ? BAD : TEXT);
+            vals[0].setText("₱" + fmt(a));
+            vals[1].setText("₱" + fmt(li));
+            vals[2].setText("₱" + fmt(e));
+            vals[3].setText("₱" + fmt(ni));
+            vals[3].setForeground(Color.WHITE);
 
             DefaultTableModel m = model(recent);
             m.setRowCount(0);
             for (int i = L.journal.size() - 1; i >= 0 && i >= L.journal.size() - 8; i--) {
                 Entry en = L.journal.get(i);
-                m.addRow(new Object[]{"#" + en.id, en.date.toString(), en.description, fmt(en.total())});
+                m.addRow(new Object[]{"#" + en.id, en.date.toString(), en.description, "₱" + fmt(en.total())});
             }
             entries.setText(String.valueOf(L.journal.size()));
             accounts.setText(String.valueOf(L.accounts.size()));
@@ -833,6 +990,7 @@ final class FinSyncUI {
         final Map<String, NavButton> navs = new LinkedHashMap<>();
         final Map<String, String> subs = new HashMap<>();
         final JLabel title = lab("", Font.BOLD, 26, TEXT), sub = lab(" ", Font.PLAIN, 14, MUTED);
+        final RoundButton headerNewEntry = new RoundButton("+ New journal entry", true);
 
         Shell(Ledger L, Path file, Path accountsFile, FinSyncAuth.User user, Runnable onLogout) {
             super(new BorderLayout());
@@ -849,7 +1007,8 @@ final class FinSyncUI {
             pages.put("Ledger", new LedgerPage(L));
             pages.put("Trial Balance", new TrialPage(L));
             pages.put("Accounts", new AccountsPage(L));
-            subs.put("Dashboard", "A quick look at your books");
+            subs.put("Dashboard", "A quick look at your books - as of " +
+                    LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("MMM d, yyyy")));
             subs.put("New Entry", "Record a transaction - debits must equal credits before you can post");
             subs.put("Journal", "Every posted entry, newest first");
             subs.put("Ledger", "Account activity with a running balance");
@@ -859,14 +1018,17 @@ final class FinSyncUI {
             JPanel side = new JPanel();
             side.setLayout(new BoxLayout(side, BoxLayout.Y_AXIS));
             side.setBackground(SIDEBAR);
-            side.setPreferredSize(new Dimension(232, 0));
+            side.setPreferredSize(new Dimension(200, 0));
             side.setBorder(new EmptyBorder(26, 16, 20, 16));
-            JLabel logo = lab("<html><span style='color:#60A5FA'>Fin</span>Sync</html>", Font.BOLD, 24, Color.WHITE);
+            JLabel logo = lab("<html><span style='color:#58C8C1'>Fin</span>Sync</html>", Font.BOLD, 21, Color.WHITE);
             logo.setBorder(new EmptyBorder(0, 6, 4, 0));
             side.add(logo);
             JLabel tag = lab("Dive into your " + "next chapter.", Font.PLAIN, 12, new Color(0x8A94AD));
             tag.setBorder(new EmptyBorder(0, 6, 24, 0));
             side.add(tag);
+            JLabel menu = lab("MENU", Font.BOLD, 10, new Color(0x829AAD));
+            menu.setBorder(new EmptyBorder(0, 18, 10, 0));
+            side.add(menu);
 
             content.setOpaque(false);
             for (String name : pages.keySet()) {
@@ -888,26 +1050,27 @@ final class FinSyncUI {
             logout.setAlignmentX(0f);
             logout.setMaximumSize(new Dimension(Integer.MAX_VALUE, 38));
             logout.addActionListener(e -> {
-                int choice = JOptionPane.showConfirmDialog(
-                        SwingUtilities.getWindowAncestor(this),
-                        "Wanna log out \"" + user.name + "\"?",
-                        "Log out",
-                        JOptionPane.YES_NO_OPTION,
-                        JOptionPane.QUESTION_MESSAGE);
-                if (choice == JOptionPane.YES_OPTION) onLogout.run();
+                confirmLogout(this, user.name, onLogout);
             });
             side.add(logout);
             side.add(Box.createVerticalStrut(10));
             side.add(lab("Saved automatically", Font.PLAIN, 12, new Color(0x8A94AD)));
 
-            JPanel head = new JPanel();
+            JPanel head = new JPanel(new BorderLayout());
             head.setOpaque(false);
-            head.setLayout(new BoxLayout(head, BoxLayout.Y_AXIS));
+            JPanel titleBox = new JPanel();
+            titleBox.setOpaque(false);
+            titleBox.setLayout(new BoxLayout(titleBox, BoxLayout.Y_AXIS));
             title.setAlignmentX(0f);
             sub.setAlignmentX(0f);
-            head.add(title);
-            head.add(Box.createVerticalStrut(2));
-            head.add(sub);
+            titleBox.add(title);
+            titleBox.add(Box.createVerticalStrut(2));
+            titleBox.add(sub);
+            head.add(titleBox, BorderLayout.WEST);
+
+            headerNewEntry.setVisible(false);
+            headerNewEntry.addActionListener(e -> show("New Entry"));
+            head.add(headerNewEntry, BorderLayout.EAST);
 
             JPanel main = new JPanel(new BorderLayout(0, 18));
             main.setOpaque(false);
@@ -945,6 +1108,7 @@ final class FinSyncUI {
             cards.show(content, name);
             title.setText(name);
             sub.setText(subs.getOrDefault(name, " "));
+            headerNewEntry.setVisible(name.equals("Dashboard"));
             for (Map.Entry<String, NavButton> en : navs.entrySet()) {
                 en.getValue().active = en.getKey().equals(name);
                 en.getValue().repaint();
@@ -971,19 +1135,18 @@ final class FinSyncUI {
         FinSyncAuth.launch(FinSyncUI::openMain);
     }
 
-    private static void openMain(FinSyncAuth.User user) {
+    private static void openMain(FinSyncAuth.User user, JFrame frame) {
         SwingUtilities.invokeLater(() -> {
             Path directory = Paths.get(System.getProperty("user.home"), ".finsync");
             Path file = directory.resolve("data.txt");
             Path accountsFile = directory.resolve("accounts.txt");
-            JFrame frame = new JFrame("FinSync - Journal & General Ledger");
-            frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
             frame.setContentPane(new Shell(
                     FinSyncApp.open(file, accountsFile), file, accountsFile, user,
                     () -> {
-                        frame.dispose();
-                        openAuth();
+                        FinSyncAuth.show(frame, FinSyncUI::openMain);
                     }));
+            frame.setTitle("FinSync - Journal & General Ledger");
+            frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
             frame.setSize(1240, 780);
             frame.setMinimumSize(new Dimension(1040, 660));
             frame.setExtendedState(JFrame.MAXIMIZED_BOTH);

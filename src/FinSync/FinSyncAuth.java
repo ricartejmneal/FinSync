@@ -6,22 +6,14 @@ import javax.swing.text.JTextComponent;
 import java.awt.*;
 import java.awt.geom.Path2D;
 import java.awt.geom.RoundRectangle2D;
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.*;
-import java.security.MessageDigest;
-import java.security.SecureRandom;
-import java.util.Base64;
-import java.util.List;
-import java.util.Locale;
-import java.util.function.Consumer;
+import java.util.function.BiConsumer;
 import java.util.prefs.Preferences;
 
 final class FinSyncAuth {
-    static final Color BG = new Color(0xF9FCFC);
-    static final Color TEXT = new Color(0x15373D);
-    static final Color MUTED = new Color(0x617C83);
-    static final Color LINE = new Color(0xCAD9DC);
+    static final Color BG = new Color(0xF3F6F8);
+    static final Color TEXT = new Color(0x1F2937);
+    static final Color MUTED = new Color(0x718096);
+    static final Color LINE = new Color(0xDFE6E8);
     static final Color TEAL = new Color(0x087F83);
     static final Color TEAL_DARK = new Color(0x076C70);
     static final Color AQUA = new Color(0x58D8CB);
@@ -37,12 +29,35 @@ final class FinSyncAuth {
         }
     }
 
-    static void launch(Consumer<User> onLogin) {
-        SwingUtilities.invokeLater(() -> new AuthFrame(onLogin).setVisible(true));
+    static void launch(BiConsumer<User, JFrame> onLogin) {
+        SwingUtilities.invokeLater(() -> {
+            try {
+                AuthDatabase.initialize();
+                new AuthFrame(onLogin).setVisible(true);
+            } catch (AuthDatabase.AuthException ex) {
+                showDatabaseError(ex);
+            }
+        });
+    }
+
+    static void show(JFrame frame, BiConsumer<User, JFrame> onLogin) {
+        SwingUtilities.invokeLater(() -> {
+            try {
+                AuthDatabase.initialize();
+                AuthFrame auth = new AuthFrame(onLogin);
+                auth.attachTo(frame);
+            } catch (AuthDatabase.AuthException ex) {
+                showDatabaseError(ex);
+            }
+        });
+    }
+
+    private static void showDatabaseError(AuthDatabase.AuthException ex) {
+        JOptionPane.showMessageDialog(null, ex.getMessage(), "MySQL setup required", JOptionPane.ERROR_MESSAGE);
     }
 
     static Font font(int style, int size) {
-        return new Font("SansSerif", style, size);
+        return new Font("Segoe UI", style, size);
     }
 
     static JLabel label(String text, int style, int size, Color color) {
@@ -137,6 +152,134 @@ final class FinSyncAuth {
         return new AuthButton(text);
     }
 
+    static void showAuthDialog(Component parent, String title, String message, boolean warning) {
+        JDialog dialog = new JDialog(SwingUtilities.getWindowAncestor(parent),
+                title, Dialog.ModalityType.APPLICATION_MODAL);
+        dialog.setUndecorated(true);
+        dialog.setResizable(false);
+        dialog.setBackground(new Color(0, 0, 0, 0));
+
+        JPanel card = new JPanel(new BorderLayout()) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(Color.WHITE);
+                g2.fillRoundRect(0, 0, getWidth(), getHeight(), 18, 18);
+                g2.setColor(new Color(0xB9D7D8));
+                g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 18, 18);
+                g2.dispose();
+            }
+        };
+        card.setOpaque(false);
+        card.setBorder(new EmptyBorder(24, 28, 22, 28));
+
+        JPanel titleRow = new JPanel(new BorderLayout(12, 0));
+        titleRow.setOpaque(false);
+        JPanel icon = new JPanel() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(warning ? new Color(0xFFF4CC) : new Color(0xE7F3F3));
+                g2.fillOval(0, 0, getWidth(), getHeight());
+                g2.setColor(warning ? new Color(0xC58A00) : TEAL);
+                g2.setFont(font(Font.BOLD, 18));
+                FontMetrics fm = g2.getFontMetrics();
+                String symbol = warning ? "!" : "i";
+                g2.drawString(symbol, (getWidth() - fm.stringWidth(symbol)) / 2,
+                        (getHeight() + fm.getAscent() - fm.getDescent()) / 2);
+                g2.dispose();
+            }
+        };
+        icon.setOpaque(false);
+        icon.setPreferredSize(new Dimension(44, 44));
+        titleRow.add(icon, BorderLayout.WEST);
+        titleRow.add(label(title, Font.BOLD, 18, TEXT), BorderLayout.CENTER);
+        card.add(titleRow, BorderLayout.NORTH);
+
+        JLabel copy = label("<html><body style='width:300px'>" + escapeHtml(message) + "</body></html>",
+                Font.PLAIN, 13, MUTED);
+        copy.setBorder(new EmptyBorder(16, 56, 16, 0));
+        card.add(copy, BorderLayout.CENTER);
+
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+        actions.setOpaque(false);
+        JButton ok = primaryButton("OK");
+        ok.setPreferredSize(new Dimension(96, 38));
+        ok.setMaximumSize(new Dimension(96, 38));
+        ok.addActionListener(e -> dialog.dispose());
+        actions.add(ok);
+        card.add(actions, BorderLayout.SOUTH);
+
+        dialog.setContentPane(card);
+        dialog.setSize(410, 210);
+        dialog.setShape(new RoundRectangle2D.Double(0, 0, 410, 210, 20, 20));
+        dialog.setLocationRelativeTo(parent);
+        dialog.getRootPane().setDefaultButton(ok);
+        dialog.setVisible(true);
+    }
+
+    static boolean showAuthConfirm(Component parent, String title, JComponent form) {
+        JDialog dialog = new JDialog(SwingUtilities.getWindowAncestor(parent),
+                title, Dialog.ModalityType.APPLICATION_MODAL);
+        dialog.setUndecorated(true);
+        dialog.setResizable(false);
+        dialog.setBackground(new Color(0, 0, 0, 0));
+
+        JPanel card = new JPanel(new BorderLayout()) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(Color.WHITE);
+                g2.fillRoundRect(0, 0, getWidth(), getHeight(), 18, 18);
+                g2.setColor(LINE);
+                g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 18, 18);
+                g2.dispose();
+            }
+        };
+        card.setOpaque(false);
+        card.setBorder(new EmptyBorder(22, 24, 20, 24));
+
+        JLabel heading = label(title, Font.BOLD, 18, TEXT);
+        heading.setBorder(new EmptyBorder(0, 0, 14, 0));
+        card.add(heading, BorderLayout.NORTH);
+        card.add(form, BorderLayout.CENTER);
+
+        final boolean[] confirmed = {false};
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+        actions.setOpaque(false);
+        actions.setBorder(new EmptyBorder(14, 0, 0, 0));
+        JButton cancel = new AuthButton("Cancel");
+        cancel.setPreferredSize(new Dimension(96, 38));
+        JButton accept = primaryButton("Reset password");
+        accept.setPreferredSize(new Dimension(150, 38));
+        cancel.addActionListener(e -> dialog.dispose());
+        accept.addActionListener(e -> {
+            confirmed[0] = true;
+            dialog.dispose();
+        });
+        actions.add(cancel);
+        actions.add(accept);
+        card.add(actions, BorderLayout.SOUTH);
+
+        dialog.setContentPane(card);
+        dialog.pack();
+        int width = Math.max(420, dialog.getPreferredSize().width);
+        int height = Math.max(500, dialog.getPreferredSize().height);
+        dialog.setSize(width, height);
+        dialog.setShape(new RoundRectangle2D.Double(0, 0, width, height, 20, 20));
+        dialog.setLocationRelativeTo(parent);
+        dialog.getRootPane().setDefaultButton(cancel);
+        dialog.setVisible(true);
+        return confirmed[0];
+    }
+
+    private static String escapeHtml(String value) {
+        return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    }
+
     private static final class AuthButton extends JButton {
         AuthButton(String text) {
             super(text);
@@ -171,13 +314,15 @@ final class FinSyncAuth {
     private static final class AuthFrame extends JFrame {
         private final CardLayout cards = new CardLayout();
         private final JPanel pages = new JPanel(cards);
-        private final Consumer<User> onLogin;
+        private final BiConsumer<User, JFrame> onLogin;
         private final BrandPanel brand;
         private final FinSyncLoginPage loginPage;
+        private JFrame ownerFrame;
 
-        AuthFrame(Consumer<User> onLogin) {
+        AuthFrame(BiConsumer<User, JFrame> onLogin) {
             super("FinSync");
             this.onLogin = onLogin;
+            ownerFrame = this;
             brand = new BrandPanel();
             loginPage = new FinSyncLoginPage(
                     this::handleLogin,
@@ -205,6 +350,18 @@ final class FinSyncAuth {
             setExtendedState(JFrame.MAXIMIZED_BOTH);
             setContentPane(split);
             setLocationRelativeTo(null);
+        }
+
+        void attachTo(JFrame frame) {
+            ownerFrame = frame;
+            frame.setTitle("FinSync");
+            frame.setMinimumSize(new Dimension(900, 600));
+            frame.setSize(1100, 700);
+            frame.setExtendedState(JFrame.MAXIMIZED_BOTH);
+            frame.setContentPane(getContentPane());
+            frame.setLocationRelativeTo(null);
+            frame.revalidate();
+            frame.repaint();
         }
 
         private JPanel buildAuthPanel() {
@@ -282,7 +439,7 @@ final class FinSyncAuth {
             agree.setFocusPainted(false);
             agree.setBorder(new EmptyBorder(0, 0, 0, 0));
             JLabel terms = label(
-                    "I understand my data is stored locally.",
+                    "I understand my account is stored in MySQL.",
                     Font.PLAIN, 10, MUTED);
             JPanel agreement = new JPanel(new FlowLayout(FlowLayout.LEFT, 5, 0));
             agreement.setOpaque(false);
@@ -299,7 +456,7 @@ final class FinSyncAuth {
             create.setMaximumSize(new Dimension(Integer.MAX_VALUE, 44));
             Runnable submit = () -> {
                 try {
-                    String recoveryCode = createAccount(name.getText().trim(), email.getText().trim(),
+                    String recoveryCode = AuthDatabase.createAccount(name.getText().trim(), email.getText().trim(),
                             new String(password.getPassword()), agree.isSelected());
                     showRecoveryCode(recoveryCode);
                     loginPage.showAccountCreated(email.getText().trim());
@@ -308,9 +465,8 @@ final class FinSyncAuth {
                     email.setText("");
                     password.setText("");
                     agree.setSelected(false);
-                } catch (IllegalArgumentException ex) {
-                    JOptionPane.showMessageDialog(this, ex.getMessage(), "Create account",
-                            JOptionPane.WARNING_MESSAGE);
+                } catch (IllegalArgumentException | AuthDatabase.AuthException ex) {
+                    showAuthDialog(this, "Create account", ex.getMessage(), true);
                 }
             };
             create.addActionListener(e -> submit.run());
@@ -334,38 +490,37 @@ final class FinSyncAuth {
 
         private void handleLogin(String email, String password, boolean remember) {
             try {
-                User user = authenticate(email, password);
+                User user = AuthDatabase.authenticate(email, password);
                 try {
-                    String recoveryCode = ensureRecoveryCode(email);
+                    String recoveryCode = AuthDatabase.ensureRecoveryCode(email);
                     if (recoveryCode != null) showRecoveryCode(recoveryCode);
-                } catch (IOException ex) {
-                    JOptionPane.showMessageDialog(this,
-                            "You are signed in, but a recovery code could not be saved: " + ex.getMessage(),
-                            "Password recovery", JOptionPane.WARNING_MESSAGE);
+                } catch (AuthDatabase.AuthException ex) {
+                    showAuthDialog(this, "Password recovery",
+                            "You are signed in, but a recovery code could not be saved: " + ex.getMessage(), true);
                 }
                 saveRememberedEmail(email, remember);
-                dispose();
-                onLogin.accept(user);
-            } catch (IllegalArgumentException ex) {
-                JOptionPane.showMessageDialog(this, ex.getMessage(), "Sign in", JOptionPane.WARNING_MESSAGE);
+                onLogin.accept(user, ownerFrame);
+            } catch (IllegalArgumentException | AuthDatabase.AuthException ex) {
+                showAuthDialog(this, "Sign in", ex.getMessage(), true);
             }
         }
 
         private void showPasswordHelp() {
-            JTextField email = authField("Email address or username");
+            JTextField email = authField("you@example.com");
             JTextField recoveryCode = authField("Recovery code");
             JPasswordField password = authPasswordField("New password (at least 8 characters)");
             JPasswordField confirm = authPasswordField("Confirm new password");
 
             JPanel form = new JPanel();
+            form.setOpaque(false);
             form.setLayout(new BoxLayout(form, BoxLayout.Y_AXIS));
-            form.setPreferredSize(new Dimension(340, 250));
-            form.add(label("Reset a local account password", Font.BOLD, 18, TEXT));
+            form.setPreferredSize(new Dimension(340, 370));
+            form.add(label("Reset your account password", Font.BOLD, 18, TEXT));
             form.add(Box.createVerticalStrut(8));
-            form.add(label("Enter the recovery code saved when you created your account.",
+            form.add(label("<html><body style='width:310px'>Enter the recovery code shown when you created your account.</body></html>",
                     Font.PLAIN, 12, MUTED));
             form.add(Box.createVerticalStrut(14));
-            form.add(fieldGroup("Email or username", email));
+            form.add(fieldGroup("Email address", email));
             form.add(Box.createVerticalStrut(8));
             form.add(fieldGroup("Recovery code", recoveryCode));
             form.add(Box.createVerticalStrut(8));
@@ -373,19 +528,15 @@ final class FinSyncAuth {
             form.add(Box.createVerticalStrut(8));
             form.add(fieldGroup("Confirm password", confirm));
 
-            int choice = JOptionPane.showConfirmDialog(this, form,
-                    "Password recovery", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
-            if (choice != JOptionPane.OK_OPTION) return;
+            if (!showAuthConfirm(this, "Password recovery", form)) return;
 
             try {
-                resetPassword(email.getText().trim(), recoveryCode.getText().trim(),
+                AuthDatabase.resetPassword(email.getText().trim(), recoveryCode.getText().trim(),
                         new String(password.getPassword()), new String(confirm.getPassword()));
-                JOptionPane.showMessageDialog(this,
-                        "Your password was reset. You can now sign in.",
-                        "Password reset", JOptionPane.INFORMATION_MESSAGE);
-            } catch (IllegalArgumentException ex) {
-                JOptionPane.showMessageDialog(this, ex.getMessage(),
-                        "Password reset", JOptionPane.WARNING_MESSAGE);
+                showAuthDialog(this, "Password reset",
+                        "Your password was reset. You can now sign in.", false);
+            } catch (IllegalArgumentException | AuthDatabase.AuthException ex) {
+                showAuthDialog(this, "Password reset", ex.getMessage(), true);
             }
         }
 
@@ -396,39 +547,31 @@ final class FinSyncAuth {
             code.setWrapStyleWord(true);
             code.setFont(new Font(Font.MONOSPACED, Font.BOLD, 14));
             code.setBorder(new EmptyBorder(10, 10, 10, 10));
-            JOptionPane.showMessageDialog(this,
-                    new Object[]{
-                            "Save this recovery code now. FinSync cannot show it again.",
-                            "Keep it private; anyone with it can reset your password.",
-                            code
-                    },
-                    "Your recovery code", JOptionPane.WARNING_MESSAGE);
+            showAuthDialog(this, "Your recovery code",
+                    "Save this recovery code now. FinSync cannot show it again.\n"
+                            + "Keep it private; anyone with it can reset your password.\n\n"
+                            + recoveryCode, true);
         }
 
         private void showHelp() {
-            JOptionPane.showMessageDialog(this,
-                    "FinSync keeps accounts and accounting data on this computer. "
-                            + "Use the Create an account link to set up a local profile.",
-                    "FinSync help", JOptionPane.INFORMATION_MESSAGE);
+            showAuthDialog(this, "FinSync help",
+                    "FinSync stores account credentials in the configured MySQL database. "
+                            + "Use the Create an account link to add a profile.",
+                    false);
         }
 
         private void showPrivacy() {
-            JOptionPane.showMessageDialog(this,
-                    "FinSync stores account and accounting data on this computer. Passwords are stored "
-                            + "as PBKDF2 hashes. The app does not currently sync data to an online service.",
-                    "Privacy information", JOptionPane.INFORMATION_MESSAGE);
+            showAuthDialog(this, "Privacy information",
+                    "FinSync stores account credentials and salted PBKDF2 password hashes in your configured "
+                            + "MySQL database. Configure database access only for trusted users.",
+                    false);
         }
 
         private void showTerms() {
-            JOptionPane.showMessageDialog(this,
-                    "FinSync is a local desktop application. It has no published online terms of service. "
-                            + "The checkbox confirms that you understand your account and accounting data "
-                            + "are stored on this device.",
-                    "Local use", JOptionPane.INFORMATION_MESSAGE);
-        }
-
-        private static Path usersFile() {
-            return Paths.get(System.getProperty("user.home"), ".finsync", "users.txt");
+            showAuthDialog(this, "Local use",
+                    "FinSync is a desktop application. It has no published online terms of service. "
+                            + "The checkbox confirms that you understand your account is stored in MySQL.",
+                    false);
         }
 
         private static String loadRememberedEmail() {
@@ -447,194 +590,11 @@ final class FinSyncAuth {
                 if (remember) preferences.put(REMEMBERED_EMAIL_KEY, email.trim());
                 else preferences.remove(REMEMBERED_EMAIL_KEY);
             } catch (SecurityException ex) {
-                JOptionPane.showMessageDialog(this,
-                        "You are signed in, but the Remember me setting could not be saved.",
-                        "FinSync", JOptionPane.WARNING_MESSAGE);
+                showAuthDialog(this, "FinSync",
+                        "You are signed in, but the Remember me setting could not be saved.", true);
             }
         }
 
-        private static String hashPassword(String password, String salt) {
-            try {
-                javax.crypto.SecretKeyFactory factory =
-                        javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256");
-                javax.crypto.spec.PBEKeySpec spec =
-                        new javax.crypto.spec.PBEKeySpec(password.toCharArray(),
-                                Base64.getDecoder().decode(salt), 120000, 256);
-                byte[] hash = factory.generateSecret(spec).getEncoded();
-                spec.clearPassword();
-                return Base64.getEncoder().encodeToString(hash);
-            } catch (Exception ex) {
-                throw new IllegalArgumentException("Could not process password.");
-            }
-        }
-
-        private String createAccount(String name, String email, String password, boolean acceptedLocalStorage) {
-            if (name.isBlank()) throw new IllegalArgumentException("Please enter your full name.");
-            if (email.isBlank()) throw new IllegalArgumentException("Please enter your email address.");
-            if (!email.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+"))
-                throw new IllegalArgumentException("Please enter a valid email address.");
-            if (password.length() < 8)
-                throw new IllegalArgumentException("Password must be at least 8 characters.");
-            if (!acceptedLocalStorage)
-                throw new IllegalArgumentException("Please confirm that you understand your data is stored locally.");
-
-            String normalized = email.toLowerCase(Locale.ROOT);
-            for (String line : readUsers()) {
-                String[] parts = line.split("\\|", -1);
-                if (parts.length >= 5 && "U".equals(parts[0])
-                        && parts[1].equalsIgnoreCase(normalized))
-                    throw new IllegalArgumentException("That email address is already registered.");
-            }
-
-            byte[] bytes = new byte[16];
-            new SecureRandom().nextBytes(bytes);
-            String salt = Base64.getEncoder().encodeToString(bytes);
-            String hash = hashPassword(password, salt);
-            String recoveryCode = generateRecoveryCode();
-            byte[] recoveryBytes = new byte[16];
-            new SecureRandom().nextBytes(recoveryBytes);
-            String recoverySalt = Base64.getEncoder().encodeToString(recoveryBytes);
-            String recoveryHash = hashPassword(recoveryCode, recoverySalt);
-            String record = "U|" + normalized + "|" + clean(name) + "|" + salt + "|" + hash
-                    + "|" + recoverySalt + "|" + recoveryHash;
-            try {
-                Path file = usersFile();
-                if (file.getParent() != null) Files.createDirectories(file.getParent());
-                String existing = readUsersText();
-                if (!existing.isEmpty() && !existing.endsWith("\n"))
-                    existing += System.lineSeparator();
-                Files.write(file, (existing + record + System.lineSeparator()).getBytes(StandardCharsets.UTF_8),
-                        StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
-            } catch (IOException ex) {
-                throw new IllegalArgumentException("Could not save the local account.");
-            }
-            return recoveryCode;
-        }
-
-        private String ensureRecoveryCode(String identifier) throws IOException {
-            Path file = usersFile();
-            if (!Files.exists(file))
-                throw new IOException("The local account record could not be found.");
-            List<String> users = new java.util.ArrayList<>(Files.readAllLines(file, StandardCharsets.UTF_8));
-            for (int i = 0; i < users.size(); i++) {
-                String[] parts = users.get(i).split("\\|", -1);
-                if (parts.length < 5 || !"U".equals(parts[0])
-                        || !parts[1].equalsIgnoreCase(identifier))
-                    continue;
-                if (parts.length >= 7) return null;
-
-                String recoveryCode = generateRecoveryCode();
-                byte[] bytes = new byte[16];
-                new SecureRandom().nextBytes(bytes);
-                String recoverySalt = Base64.getEncoder().encodeToString(bytes);
-                String recoveryHash = hashPassword(recoveryCode, recoverySalt);
-                users.set(i, String.join("|", parts[0], parts[1], parts[2], parts[3], parts[4],
-                        recoverySalt, recoveryHash));
-                Files.write(file, users, StandardCharsets.UTF_8);
-                return recoveryCode;
-            }
-            throw new IOException("The local account record could not be found.");
-        }
-
-        private void resetPassword(
-                String identifier, String recoveryCode, String newPassword, String confirmPassword) {
-            if (identifier.isBlank() || recoveryCode.isBlank())
-                throw new IllegalArgumentException("Enter your email or username and recovery code.");
-            if (newPassword.length() < 8)
-                throw new IllegalArgumentException("Password must be at least 8 characters.");
-            if (!newPassword.equals(confirmPassword))
-                throw new IllegalArgumentException("The passwords do not match.");
-
-            Path file = usersFile();
-            if (!Files.exists(file)) throw invalidRecoveryCode();
-            List<String> users;
-            try {
-                users = new java.util.ArrayList<>(Files.readAllLines(file, StandardCharsets.UTF_8));
-            } catch (IOException ex) {
-                throw new IllegalArgumentException("Could not read local accounts.");
-            }
-
-            for (int i = 0; i < users.size(); i++) {
-                String[] parts = users.get(i).split("\\|", -1);
-                if (parts.length < 7 || !"U".equals(parts[0])
-                        || !parts[1].equalsIgnoreCase(identifier))
-                    continue;
-                String actualHash = hashPassword(recoveryCode, parts[5]);
-                if (!MessageDigest.isEqual(
-                        actualHash.getBytes(StandardCharsets.UTF_8),
-                        parts[6].getBytes(StandardCharsets.UTF_8)))
-                    throw invalidRecoveryCode();
-
-                byte[] bytes = new byte[16];
-                new SecureRandom().nextBytes(bytes);
-                parts[3] = Base64.getEncoder().encodeToString(bytes);
-                parts[4] = hashPassword(newPassword, parts[3]);
-                users.set(i, String.join("|", parts));
-                try {
-                    Files.write(file, users, StandardCharsets.UTF_8);
-                } catch (IOException ex) {
-                    throw new IllegalArgumentException("Could not save the new password.");
-                }
-                return;
-            }
-            throw invalidRecoveryCode();
-        }
-
-        private IllegalArgumentException invalidRecoveryCode() {
-            return new IllegalArgumentException(
-                    "The email/username or recovery code is incorrect. If this account predates recovery "
-                            + "codes, sign in once to create one.");
-        }
-
-        private static String generateRecoveryCode() {
-            byte[] bytes = new byte[32];
-            new SecureRandom().nextBytes(bytes);
-            return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-        }
-
-        private User authenticate(String email, String password) {
-            if (email.isBlank() || password.isBlank())
-                throw new IllegalArgumentException("Please enter your email/username and password.");
-            String normalized = email.toLowerCase(Locale.ROOT);
-            for (String line : readUsers()) {
-                String[] parts = line.split("\\|", -1);
-                if (parts.length >= 5 && "U".equals(parts[0])
-                        && parts[1].equalsIgnoreCase(normalized)) {
-                    if (!MessageDigest.isEqual(
-                            hashPassword(password, parts[3]).getBytes(StandardCharsets.UTF_8),
-                            parts[4].getBytes(StandardCharsets.UTF_8)))
-                        throw new IllegalArgumentException("Incorrect email or password.");
-                    return new User(parts[2], parts[1]);
-                }
-            }
-            throw new IllegalArgumentException("Incorrect email or password.");
-        }
-
-        private static String clean(String value) {
-            return value.replace('|', '/').replace('\n', ' ').replace('\r', ' ');
-        }
-
-        private static List<String> readUsers() {
-            try {
-                Path file = usersFile();
-                return Files.exists(file)
-                        ? Files.readAllLines(file, StandardCharsets.UTF_8)
-                        : List.of();
-            } catch (IOException ex) {
-                throw new IllegalArgumentException("Could not read local accounts.");
-            }
-        }
-
-        private static String readUsersText() {
-            try {
-                Path file = usersFile();
-                return Files.exists(file)
-                        ? Files.readString(file, StandardCharsets.UTF_8)
-                        : "";
-            } catch (IOException ex) {
-                throw new IllegalArgumentException("Could not read local accounts.");
-            }
-        }
     }
 
     private static final class BrandPanel extends JPanel {
@@ -749,7 +709,7 @@ final class FinSyncAuth {
             int width = getWidth();
             int height = getHeight();
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            g2.setPaint(new GradientPaint(0, 0, new Color(0x4C9198), 0, height, new Color(0x003842)));
+            g2.setPaint(new GradientPaint(0, 0, new Color(0x087F83), 0, height, new Color(0x123247)));
             g2.fillRect(0, 0, width, height);
 
             g2.setComposite(AlphaComposite.SrcOver.derive(0.12f));

@@ -30,13 +30,13 @@ final class FinSyncLoginPage extends JPanel {
         add(subtitle);
         add(Box.createVerticalStrut(32));
 
-        email = FinSyncAuth.authField("you@example.com or username");
+        email = FinSyncAuth.authField("you@example.com");
         JPasswordField password = FinSyncAuth.authPasswordField("Enter your password");
         email.setMaximumSize(new Dimension(Integer.MAX_VALUE, 42));
         password.setMaximumSize(new Dimension(Integer.MAX_VALUE, 42));
         email.setText(rememberedEmail);
 
-        add(FinSyncAuth.formLabel("Email or username"));
+        add(FinSyncAuth.formLabel("Email address"));
         add(Box.createVerticalStrut(8));
         add(email);
         add(Box.createVerticalStrut(16));
