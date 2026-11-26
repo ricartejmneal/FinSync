@@ -51,7 +51,15 @@ $env:FINSYNC_DB_PASSWORD = "your-strong-password"
 
 Optionally set `FINSYNC_DB_URL` to use a different MySQL host or port. In VS Code, make sure these variables are available in the environment when VS Code starts if you use the Run FinSync task. Do not put database credentials in source files.
 
-3. From the project root, build and run:
+3. Apply the application database user setup:
+
+```powershell
+Get-Content -Raw .\finsync.sql | mysql -u root -p
+```
+
+The password in `.env` must match the password in `finsync.sql`. Copy `.env.example` to `.env` and keep `.env` out of source control.
+
+4. From the project root, build and run:
 
 ```powershell
 mvn compile exec:java
